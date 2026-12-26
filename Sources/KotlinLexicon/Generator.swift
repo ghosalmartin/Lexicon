@@ -10,29 +10,55 @@ public enum Generator: CodeGenerator {
 	public static let utType = UTType(filenameExtension: "kt", conformingTo: .sourceCode)!
 	public static let command = "kotlin-lexicon"
 	
+	/// The most declarations a file of `files` holds. The top-level properties of a Kotlin file compile to one JVM
+	/// class, which has room for a few thousand of them: a lexicon of some 3,000 lemmas in one file is "too large".
+	public static let linesPerFile = 2000
+	
+	/// The whole lexicon as one file. Past a few thousand lemmas it does not compile for the JVM: use `files`.
 	public static func generate(_ json: Lexicon.Graph.JSON) throws -> Data {
-		Data(json.kotlin().utf8)
+		Data(json.kotlin(linesPerFile: .max).joined().utf8)
+	}
+	
+	/// The lexicon as files of at most `linesPerFile` declarations each, declaring together what `generate` does.
+	public static func files(_ json: Lexicon.Graph.JSON) throws -> [Data] {
+		try files(json, linesPerFile: linesPerFile)
+	}
+	
+	public static func files(_ json: Lexicon.Graph.JSON, linesPerFile: Int) throws -> [Data] {
+		json.kotlin(linesPerFile: linesPerFile).map{ Data($0.utf8) }
 	}
 }
 
 private extension Lexicon.Graph.JSON {
 	
-	func kotlin() -> String {
+	func kotlin(linesPerFile: Int) -> [String] {
 		
 		// Built once: it indexes every class.
 		let resolve = resolver()
 		
-		return """
+		let header = """
 		@file:Suppress("ClassName", "ObjectPropertyName", "RemoveRedundantBackticks")
 		
 		import kotlin.jvm.JvmName
 		import lexicon.* // https://github.com/thousandyears/Lexicon
 		
-		public val `\(name)`: L_\(name) = L_\(name)("\(name)")
-		
-		\(classes.flatMap{ $0.kotlin(prefix: ("L", "I"), resolve: resolve) }.joined(separator: "\n"))
 		
 		"""
+		
+		let root = """
+		public val `\(name)`: L_\(name) = L_\(name)("\(name)")
+		
+		
+		"""
+		
+		// Every line is a declaration of its own, so a file can end after any of them.
+		let lines = classes.flatMap{ $0.kotlin(prefix: ("L", "I"), resolve: resolve) }
+		let size = max(1, linesPerFile)
+		let files = stride(from: 0, to: max(1, lines.count), by: size).map{ start in
+			lines[start..<min(start + size, lines.count)].joined(separator: "\n") + "\n"
+		}
+		
+		return files.enumerated().map{ i, file in header + (i == 0 ? root : "") + file }
 	}
 }
 

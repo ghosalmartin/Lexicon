@@ -51,7 +51,8 @@ struct CodeGeneratorCommand: AsyncParsableCommand {
 			TaskPaper(Data(contentsOf: input)).decode()
 		)
 		let json = await lexicon.json()
-		let code = try type.map { command -> (URL, Data) in
+		// Each generator's files: the first at the output path, any others numbered beside it, as `name.1.kt`.
+		let code = try type.map { command -> (base: URL, extension: String, files: [Data]) in
 			guard let generator = Lexicon.Graph.JSON.generators.find(command) else {
 				fatalError("Unable to find a generator for \(command)")
 			}
@@ -59,16 +60,26 @@ struct CodeGeneratorCommand: AsyncParsableCommand {
 				fatalError("\(command) does not have a valid uniform type identifier: \(generator.utType)")
 			}
 			return (
-				file: output?.appendingPathExtension(`extension`)
-					?? input.deletingLastPathComponent()
-						.appendingPathComponent(name)
-						.appendingPathExtension(`extension`),
-				data: try generator.generate(json)
+				base: output ?? input.deletingLastPathComponent().appendingPathComponent(name),
+				extension: `extension`,
+				files: try generator.files(json)
 			)
 		}
-		for (file, data) in code {
-			if isLogging { print(file.path) }
-			try data.write(to: file)
+		for (base, `extension`, files) in code {
+			func file(_ i: Int) -> URL {
+				(i == 0 ? base : base.appendingPathExtension("\(i)")).appendingPathExtension(`extension`)
+			}
+			for (i, data) in files.enumerated() {
+				if isLogging { print(file(i).path) }
+				try data.write(to: file(i))
+			}
+			// The numbered files of an earlier, larger lexicon would declare everything a second time.
+			var stale = files.count
+			while base.isFileURL, FileManager.default.fileExists(atPath: file(stale).path) {
+				if isLogging { print("removed \(file(stale).path)") }
+				try FileManager.default.removeItem(at: file(stale))
+				stale += 1
+			}
 		}
 	}
 }

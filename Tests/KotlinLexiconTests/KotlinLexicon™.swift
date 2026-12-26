@@ -34,4 +34,24 @@ final class KotlinLexicon™: Hopes {
 		
 		try hope(code.contains("public typealias L_r_x_syn = L_r_t_z_leaf\n")) == true
 	}
+	
+	/// Large lexicons are generated as several files, because one Kotlin file compiles to one JVM class, and that
+	/// can only be so big. Together the files declare exactly what the one file does.
+	func test_files() async throws {
+		let json = try await "test".taskpaper().lexicon().json()
+		let whole = try Generator.generate(json).string()
+		
+		let one = try Generator.files(json).map{ try $0.string() }
+		try hope(one) == [whole]
+		
+		let files = try Generator.files(json, linesPerFile: 10).map{ try $0.string() }
+		try hope(files.count) == 6
+		
+		let header = try whole.range(of: "import lexicon.* // https://github.com/thousandyears/Lexicon\n\n").try().upperBound
+		for file in files {
+			try hope(file.hasPrefix(whole[..<header])) == true
+			try hope(file.split(separator: "\n").count) <= 3 + 1 + 10
+		}
+		try hope(files.map{ $0[header...] }.joined()) == String(whole[header...])
+	}
 }
