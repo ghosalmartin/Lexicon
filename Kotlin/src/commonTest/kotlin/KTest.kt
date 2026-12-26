@@ -2,6 +2,7 @@ import lexicon.K
 import lexicon.get
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 
@@ -62,5 +63,11 @@ class KTest {
     @Test
     fun `keywords are names like any other`() {
         assertEquals("object.in[2]", `object`.`in`[2].toString())
+    }
+
+    @Test
+    fun `an index of a tag that is not an ancestor is refused at once`() {
+        assertFailsWith<IllegalArgumentException> { K(test.one.more, mapOf(test.two to 1)) }
+        assertEquals("test.one[1].more", K(test.one.more, mapOf(test.one to 1)).toString())
     }
 }

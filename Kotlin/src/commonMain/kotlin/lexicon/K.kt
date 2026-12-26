@@ -12,13 +12,18 @@ public class K<out A : I> private constructor(
     public val `____`: Map<L, Any>,
 ) : I {
 
-    /** The id with every index inserted after its tag, e.g. `app.document[42].editor`. */
-    override val `__`: String = `____`.entries
-        .sortedByDescending { it.key.`__`.length }
-        .fold(`___`.`__`) { id, (tag, index) ->
-            require(id.startsWith(tag.`__`)) { "$tag is not ${`___`.`__`} or one of its ancestors" }
-            id.substring(0, tag.`__`.length) + "[$index]" + id.substring(tag.`__`.length)
-        }
+    /**
+     * The id with every index inserted after its tag, e.g. `app.document[42].editor`.
+     *
+     * Made when first asked for: most tags on the way down a path, such as `app.document[42]` here, are never asked.
+     */
+    override val `__`: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (`____`.isEmpty()) `___`.`__` else `____`.entries
+            .sortedByDescending { it.key.`__`.length }
+            .fold(`___`.`__`) { id, (tag, index) ->
+                id.substring(0, tag.`__`.length) + "[$index]" + id.substring(tag.`__`.length)
+            }
+    }
 
     /** The same tag with its own index set to [index]. */
     public operator fun get(index: Any): K<A> = K(`___`, `____` + (`___` as L to index))
@@ -32,6 +37,11 @@ public class K<out A : I> private constructor(
 
     public companion object {
         /** [tag] carrying [indices]; used by generated code to step from a tag to its child. */
-        public operator fun <A : L> invoke(tag: A, indices: Map<L, Any> = emptyMap()): K<A> = K(tag, indices)
+        public operator fun <A : L> invoke(tag: A, indices: Map<L, Any> = emptyMap()): K<A> {
+            for (indexed in indices.keys) {
+                require(tag.`__`.startsWith(indexed.`__`)) { "$indexed is not $tag or one of its ancestors" }
+            }
+            return K(tag, indices)
+        }
     }
 }
