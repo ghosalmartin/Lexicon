@@ -19,6 +19,9 @@ private extension Lexicon.Graph.JSON {
 	
 	func kotlin() -> String {
 		
+		// Built once: it indexes every class.
+		let resolve = resolver()
+		
 		return """
 		@file:Suppress("ClassName", "ObjectPropertyName", "RemoveRedundantBackticks")
 		
@@ -27,7 +30,7 @@ private extension Lexicon.Graph.JSON {
 		
 		public val `\(name)`: L_\(name) = L_\(name)("\(name)")
 		
-		\(classes.flatMap{ $0.kotlin(prefix: ("L", "I"), resolve: resolver()) }.joined(separator: "\n"))
+		\(classes.flatMap{ $0.kotlin(prefix: ("L", "I"), resolve: resolve) }.joined(separator: "\n"))
 		
 		"""
 	}
