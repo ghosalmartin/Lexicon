@@ -74,8 +74,9 @@ private extension Lexicon.Graph.JSON {
 		let byID = Dictionary(classes.map{ ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 		// What `member` found, so that types reached along many paths are searched once, not once per path.
 		var members: [String: Lemma.ID?] = [:]
-		// The searches under way, to stop at a cycle, and how many searches were cut short: one that finds nothing
-		// after a cut is not remembered, because it has not looked everywhere.
+		// The searches under way, to stop at a cycle, and how many searches were cut short. What a search finds, or
+		// fails to, with a cut beneath it is not remembered: it depends on where the search began, and another
+		// beginning elsewhere on the cycle may find something else.
 		var searching: Set<String> = []
 		var cuts = 0
 		func resolve(_ id: Lemma.ID, _ depth: Int) -> Lemma.ID? {
@@ -103,7 +104,7 @@ private extension Lexicon.Graph.JSON {
 					if found != nil { break }
 				}
 			}
-			if found != nil || cuts == before { members[key] = found }
+			if cuts == before { members[key] = found }
 			return found
 		}
 		return { resolve($0, 0) ?? $0 }

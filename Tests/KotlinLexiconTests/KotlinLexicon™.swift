@@ -18,9 +18,10 @@ final class KotlinLexicon™: Hopes {
 	}
 	
 	/// A synonym of a child inherited through types that share their own types, layer upon layer: every path
-	/// through the layers leads to the same few classes, and there are 2^40 paths.
+	/// through the layers leads to the same few classes, and there are 2^22 paths. Searching each class once takes
+	/// milliseconds; following every path takes seconds, and fails here.
 	func test_synonym_of_a_child_inherited_through_many_paths() async throws {
-		let layers = 40
+		let layers = 22
 		var lines = ["r:", "\tt:"]
 		for i in 0..<layers {
 			for c in ["a", "b"] {
@@ -31,9 +32,39 @@ final class KotlinLexicon™: Hopes {
 		lines += ["\t\tz:", "\t\t\tleaf:", "\tx:", "\t+ r.t.a0", "\t+ r.t.z", "\t\tsyn:", "\t\t= leaf"]
 		
 		let json = try await lines.joined(separator: "\n").lexicon().json()
+		let start = Date()
 		let code = try Generator.generate(json).string()
 		
 		try hope(code.contains("public typealias L_r_x_syn = L_r_t_z_leaf\n")) == true
+		try hope(Date().timeIntervalSince(start)) < 0.5
+	}
+	
+	/// Types in a cycle, which a taskpaper can't declare but the JSON can: `a` is a `b` and a `c`, `b` an `a` and a
+	/// `d`, and both `c` and `d` have a `leaf`. What `leaf` is depends on where the search begins, so a search that
+	/// ran into the cycle is no answer to a later one: `y.s` is `d.leaf`, whatever `x.s` found on its way.
+	func test_synonym_of_a_child_inherited_through_a_cycle() async throws {
+		var json = try await "object".taskpaper().lexicon().json()
+		json.name = "r"
+		json.classes = try JSONDecoder().decode([Lexicon.Graph.Node.Class.JSON].self, from: Data("""
+		[
+			{"id": "r", "children": ["a", "b", "c", "d", "x", "y"]},
+			{"id": "r.a", "type": ["r.b", "r.c"], "supertype": "r.b_&_r.c"},
+			{"id": "r.b", "type": ["r.a", "r.d"], "supertype": "r.a_&_r.d"},
+			{"id": "r.c", "children": ["leaf"]},
+			{"id": "r.c.leaf"},
+			{"id": "r.d", "children": ["leaf"]},
+			{"id": "r.d.leaf"},
+			{"id": "r.x", "type": ["r.b"], "supertype": "r.b", "synonyms": {"s": "leaf"}},
+			{"id": "r.x.s", "protonym": "r.x.leaf"},
+			{"id": "r.y", "type": ["r.a"], "supertype": "r.a", "synonyms": {"s": "leaf"}},
+			{"id": "r.y.s", "protonym": "r.y.leaf"}
+		]
+		""".utf8))
+		
+		let code = try Generator.generate(json).string()
+		
+		try hope(code.contains("public typealias L_r_x_s = L_r_c_leaf\n")) == true
+		try hope(code.contains("public typealias L_r_y_s = L_r_d_leaf\n")) == true
 	}
 	
 	/// Large lexicons are generated as several files, because one Kotlin file compiles to one JVM class, and that
