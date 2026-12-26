@@ -43,8 +43,14 @@ private extension Lexicon.Graph.JSON {
 	/// so follow the types to the class that declares it.
 	func resolver() -> (Lemma.ID) -> Lemma.ID {
 		let byID = Dictionary(classes.map{ ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+		// What `member` found, so that types reached along many paths are searched once, not once per path.
+		var members: [String: Lemma.ID?] = [:]
+		// The searches under way, to stop at a cycle, and how many searches were cut short: one that finds nothing
+		// after a cut is not remembered, because it has not looked everywhere.
+		var searching: Set<String> = []
+		var cuts = 0
 		func resolve(_ id: Lemma.ID, _ depth: Int) -> Lemma.ID? {
-			guard depth < 64 else { return nil }
+			guard depth < 64 else { cuts += 1; return nil }
 			if let klass = byID[id] {
 				return klass.protonym.flatMap{ resolve($0, depth + 1) } ?? id
 			}
@@ -53,16 +59,23 @@ private extension Lexicon.Graph.JSON {
 			return member(of: parent, named: String(id[id.index(after: dot)...]), depth + 1)
 		}
 		func member(of id: Lemma.ID, named name: String, _ depth: Int) -> Lemma.ID? {
-			guard depth < 64, let klass = byID[id] else { return nil }
+			guard let klass = byID[id] else { return nil }
+			let key = "\(id) \(name)"
+			if let found = members[key] { return found }
+			guard depth < 64, searching.insert(key).inserted else { cuts += 1; return nil }
+			defer { searching.remove(key) }
+			let before = cuts
+			var found: Lemma.ID?
 			if let o = byID["\(id).\(name)"] {
-				return o.protonym.flatMap{ resolve($0, depth + 1) } ?? o.id
-			}
-			for type in klass.type ?? [] {
-				if let o = resolve(type, depth + 1).flatMap({ member(of: $0, named: name, depth + 1) }) {
-					return o
+				found = o.protonym.flatMap{ resolve($0, depth + 1) } ?? o.id
+			} else {
+				for type in klass.type ?? [] {
+					found = resolve(type, depth + 1).flatMap{ member(of: $0, named: name, depth + 1) }
+					if found != nil { break }
 				}
 			}
-			return nil
+			if found != nil || cuts == before { members[key] = found }
+			return found
 		}
 		return { resolve($0, 0) ?? $0 }
 	}

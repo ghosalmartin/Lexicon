@@ -15,4 +15,23 @@ final class KotlinLexicon™: Hopes {
 			try hope(code) == "\(name).kt".file().string()
 		}
 	}
+	
+	/// A synonym of a child inherited through types that share their own types, layer upon layer: every path
+	/// through the layers leads to the same few classes, and there are 2^40 paths.
+	func test_synonym_of_a_child_inherited_through_many_paths() async throws {
+		let layers = 40
+		var lines = ["r:", "\tt:"]
+		for i in 0..<layers {
+			for c in ["a", "b"] {
+				lines += ["\t\t\(c)\(i):"]
+				if i < layers - 1 { lines += ["\t\t+ r.t.a\(i + 1)", "\t\t+ r.t.b\(i + 1)"] }
+			}
+		}
+		lines += ["\t\tz:", "\t\t\tleaf:", "\tx:", "\t+ r.t.a0", "\t+ r.t.z", "\t\tsyn:", "\t\t= leaf"]
+		
+		let json = try await lines.joined(separator: "\n").lexicon().json()
+		let code = try Generator.generate(json).string()
+		
+		try hope(code.contains("public typealias L_r_x_syn = L_r_t_z_leaf\n")) == true
+	}
 }
