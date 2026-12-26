@@ -1,6 +1,7 @@
 @_exported import Hope
 @_exported import Lexicon
 @_exported import KotlinLexicon
+import UniformTypeIdentifiers
 
 final class KotlinLexicon™: Hopes {
 	
@@ -54,4 +55,53 @@ final class KotlinLexicon™: Hopes {
 		}
 		try hope(files.map{ $0[header...] }.joined()) == String(whole[header...])
 	}
+	
+	/// Writing a lexicon large enough for two files, where an earlier run left more: the numbered files it
+	/// generated go, even past a gap, and no other file does.
+	func test_write() async throws {
+		let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: directory) }
+		
+		func file(_ name: String) -> URL { directory.appendingPathComponent(name) }
+		func names() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted() }
+		let generated = try Generator.fileHeader.try() + "// from an earlier run\n"
+		let other = "// not generated\n"
+		
+		let kept = ["big.3.kt", "big.01.kt", "big.x.kt", "big.2.swift", "big.2.json", "big.2.txt", "bigger.2.kt", "other.kt"]
+		for name in kept { try Data(other.utf8).write(to: file(name)) }
+		for name in ["big.1.kt", "big.2.kt", "big.4.kt", "big.10.kt"] { try Data(generated.utf8).write(to: file(name)) }
+		try Data(generated.utf8).write(to: file("big.2.txt"))
+		
+		let json = try await (["big:"] + (0..<600).map{ "\tn\($0):" }).joined(separator: "\n").lexicon().json()
+		let files = try Generator.files(json)
+		try hope(files.count) == 2
+		
+		var (written, removed) = try Generator.write(json, to: file("big"))
+		try hope(written.map(\.lastPathComponent)) == ["big.kt", "big.1.kt"]
+		try hope(removed.map(\.lastPathComponent)) == ["big.2.kt", "big.4.kt", "big.10.kt"]
+		try hope(names()) == (kept + ["big.kt", "big.1.kt"]).sorted()
+		try hope(Data(contentsOf: file("big.kt"))) == files[0]
+		try hope(Data(contentsOf: file("big.1.kt"))) == files[1]
+		try hope(String(contentsOf: file("big.3.kt"))) == other
+		
+		// A generator of one file writes it, and removes nothing, whatever the numbered files beside it hold.
+		(written, removed) = try OneFile.write(json, to: file("big"))
+		try hope(written.map(\.lastPathComponent)) == ["big.txt"]
+		try hope(removed) == []
+		try hope(names()) == (kept + ["big.kt", "big.1.kt", "big.txt"]).sorted()
+		
+		// The lexicon small again: one file, and the second of the last run goes.
+		let small = try await "test".taskpaper().lexicon().json()
+		(written, removed) = try Generator.write(small, to: file("big"))
+		try hope(written.map(\.lastPathComponent)) == ["big.kt"]
+		try hope(removed.map(\.lastPathComponent)) == ["big.1.kt"]
+		try hope(names()) == (kept + ["big.kt", "big.txt"]).sorted()
+	}
+}
+
+private enum OneFile: CodeGenerator {
+	static let utType = UTType.plainText
+	static let command = "one-file"
+	static func generate(_ json: Lexicon.Graph.JSON) throws -> Data { Data(json.name.utf8) }
 }

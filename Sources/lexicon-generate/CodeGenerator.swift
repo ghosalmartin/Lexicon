@@ -51,34 +51,18 @@ struct CodeGeneratorCommand: AsyncParsableCommand {
 			TaskPaper(Data(contentsOf: input)).decode()
 		)
 		let json = await lexicon.json()
-		// Each generator's files: the first at the output path, any others numbered beside it, as `name.1.kt`.
-		let code = try type.map { command -> (base: URL, extension: String, files: [Data]) in
+		let base = output ?? input.deletingLastPathComponent().appendingPathComponent(name)
+		for command in type {
 			guard let generator = Lexicon.Graph.JSON.generators.find(command) else {
 				fatalError("Unable to find a generator for \(command)")
 			}
-			guard let `extension` = generator.utType.preferredFilenameExtension else {
+			guard generator.utType.preferredFilenameExtension != nil else {
 				fatalError("\(command) does not have a valid uniform type identifier: \(generator.utType)")
 			}
-			return (
-				base: output ?? input.deletingLastPathComponent().appendingPathComponent(name),
-				extension: `extension`,
-				files: try generator.files(json)
-			)
-		}
-		for (base, `extension`, files) in code {
-			func file(_ i: Int) -> URL {
-				(i == 0 ? base : base.appendingPathExtension("\(i)")).appendingPathExtension(`extension`)
-			}
-			for (i, data) in files.enumerated() {
-				if isLogging { print(file(i).path) }
-				try data.write(to: file(i))
-			}
-			// The numbered files of an earlier, larger lexicon would declare everything a second time.
-			var stale = files.count
-			while base.isFileURL, FileManager.default.fileExists(atPath: file(stale).path) {
-				if isLogging { print("removed \(file(stale).path)") }
-				try FileManager.default.removeItem(at: file(stale))
-				stale += 1
+			let (written, removed) = try generator.write(json, to: base)
+			if isLogging {
+				for file in written { print(file.path) }
+				for file in removed { print("removed \(file.path)") }
 			}
 		}
 	}

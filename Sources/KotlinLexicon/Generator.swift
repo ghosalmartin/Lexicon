@@ -10,6 +10,16 @@ public enum Generator: CodeGenerator {
 	public static let utType = UTType(filenameExtension: "kt", conformingTo: .sourceCode)!
 	public static let command = "kotlin-lexicon"
 	
+	/// The start of every generated file.
+	public static let fileHeader: String? = """
+	@file:Suppress("ClassName", "ObjectPropertyName", "RemoveRedundantBackticks")
+	
+	import kotlin.jvm.JvmName
+	import lexicon.* // https://github.com/thousandyears/Lexicon
+	
+	
+	"""
+	
 	/// The most declarations a file of `files` holds. The top-level properties of a Kotlin file compile to one JVM
 	/// class, which has room for a few thousand of them: a lexicon of some 3,000 lemmas in one file is "too large".
 	public static let linesPerFile = 2000
@@ -36,14 +46,7 @@ private extension Lexicon.Graph.JSON {
 		// Built once: it indexes every class.
 		let resolve = resolver()
 		
-		let header = """
-		@file:Suppress("ClassName", "ObjectPropertyName", "RemoveRedundantBackticks")
-		
-		import kotlin.jvm.JvmName
-		import lexicon.* // https://github.com/thousandyears/Lexicon
-		
-		
-		"""
+		let header = Generator.fileHeader ?? ""
 		
 		let root = """
 		public val `\(name)`: L_\(name) = L_\(name)("\(name)")
