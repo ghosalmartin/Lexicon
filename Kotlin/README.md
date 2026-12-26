@@ -12,7 +12,7 @@ dependencies {
 }
 ```
 
-A lexicon of more than 2,000 generated declarations, about 1,000 lemmas, is written as several files: `my.kt`, `my.1.kt`, `my.2.kt` and so on. Compile them together; they declare the same API one file would. One Kotlin file compiles to one JVM class, which is too large from about 3,000 lemmas.
+A lexicon of more than 2,000 generated declarations, about 500 lemmas at four declarations each, is written as several files: `my.kt`, `my.1.kt`, `my.2.kt` and so on. Compile them together; they declare the same API one file would. One Kotlin file compiles to one JVM class, which is too large from about 3,000 lemmas.
 
 ## Tags
 
