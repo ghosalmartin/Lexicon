@@ -38,10 +38,12 @@ public class K<out A : I> private constructor(
     public companion object {
         /** [tag] carrying [indices]; used by generated code to step from a tag to its child. */
         public operator fun <A : L> invoke(tag: A, indices: Map<L, Any> = emptyMap()): K<A> {
-            for (indexed in indices.keys) {
+            // A copy, so that a change the caller makes to its map afterwards is not a change to this tag.
+            val copy = indices.toMap()
+            for (indexed in copy.keys) {
                 require(tag.`__`.startsWith(indexed.`__`)) { "$indexed is not $tag or one of its ancestors" }
             }
-            return K(tag, indices)
+            return K(tag, copy)
         }
     }
 }

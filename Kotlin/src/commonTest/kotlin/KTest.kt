@@ -70,4 +70,20 @@ class KTest {
         assertFailsWith<IllegalArgumentException> { K(test.one.more, mapOf(test.two to 1)) }
         assertEquals("test.one[1].more", K(test.one.more, mapOf(test.one to 1)).toString())
     }
+
+    @Test
+    fun `a tag keeps the indices it was made with`() {
+        val indices = mutableMapOf<lexicon.L, Any>(test.one to 1)
+        val k = K(test.one.more, indices)
+        val same = K(test.one.more, mapOf(test.one to 1))
+
+        indices[test.one] = 2
+        indices[test.two] = 3
+
+        assertEquals("test.one[1].more", k.toString())
+        assertEquals(mapOf<lexicon.L, Any>(test.one to 1), k.`____`)
+        assertEquals(same, k)
+        assertEquals(same.hashCode(), k.hashCode())
+        assertEquals("test.one[1].more.time", k.time.toString())
+    }
 }
